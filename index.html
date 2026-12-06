@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>My NFC ツール（NTAG213対応）</title>
+<style>
+  :root {
+    --bg: #f1f5f9;
+    --card: #ffffff;
+    --text: #0f172a;
+    --muted: #64748b;
+    --primary: #2563eb;
+    --primary-dark: #1d4ed8;
+    --success: #059669;
+    --warn: #d97706;
+    --danger: #dc2626;
+    --border: #cbd5e1;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    margin: 0;
+    padding: 12px 12px 40px;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+
+  .wrap { max-width: 560px; margin: 0 auto; }
+
+  header {
+    background: var(--text);
+    color: #fff;
+    padding: 14px 16px;
+    border-radius: 12px;
+    margin-bottom: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  header h1 { margin: 0; font-size: 16px; letter-spacing: 0.3px; }
+  .pill {
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-weight: bold;
+    background: #334155;
+  }
+  .pill.ok { background: var(--success); }
+  .pill.ng { background: var(--danger); }
+
+  .alert {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #991b1b;
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-size: 13px;
+    margin-bottom: 12px;
+    display: none;
+  }
+
+  .tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .tab-btn {
+    padding: 12px;
+    border: 2px solid var(--border);
+    background: var(--card);
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: bold;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+  .tab-btn.active {
+    border-color: var(--primary);
+    background: #eff6ff;
+    color: var(--primary-dark);
+  }
+
+  .card {
+    background: var(--card);
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 12px;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+  }
+  .card h2 {
+    margin: 0 0 10px;
+    font-size: 14px;
+    color: var(--text);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .mode-row {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .mode-row label {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px;
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  .mode-row input:checked + span { color: var(--primary-dark); }
+  .mode-row label:has(input:checked) {
+    border-color: var(--primary);
+    background: #eff6ff;
+  }
+
+  textarea, input[type="text"] {
+    width: 100%;
+    padding: 10px;
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+    font-size: 14px;
+    font-family: inherit;
+    background: #f8fafc;
+  }
+  textarea:focus, input[type="text"]:focus {
+    outline: none;
+    border-color: var(--primary);
+    background: #fff;
+  }
+
+  /* 容量メーター */
+  .meter-wrap { margin: 8px 0 12px; }
+  .meter-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: bold;
+    margin-bottom: 4px;
+  }
+  .meter-bar {
+    height: 8px;
+    background: #e2e8f0;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .meter-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--success);
+    transition: width 0.2s, background 0.2s;
+  }
+  .meter-fill.warn { background: var(--warn); }
+  .meter-fill.over { background: var(--danger); }
+
+  .btn {
+    width: 100%;
+    padding: 13px;
+    border: none;
+    border-radius: 10px;
+    font-size: 15px;
+    font-weight: bold;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:active { background: var(--primary-dark); }
+  .btn-primary:disabled { background: #94a3b8; cursor: not-allowed; }
+  .btn-sub {
+    background: #e2e8f0;
+    color: var(--text);
+    font-size: 13px;
+    padding: 10px;
+  }
+  .btn-danger-outline {
+    background: #fff;
+    color: var(--danger);
+    border: 1.5px solid #fca5a5;
+    font-size: 13px;
+    padding: 10px;
+  }
+  .btn-row { display: flex; gap: 8px; margin-top: 8px; }
+
+  /* ステータスボックス */
+  .status {
+    padding: 12px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: bold;
+    margin-top: 10px;
+    display: none;
+  }
+  .status.waiting {
+    display: block;
+    background: #fef3c7;
+    border: 1.5px solid #f59e0b;
+    color: #92400e;
+  }
+  .status.success {
+    display: block;
+    background: #ecfdf5;
+    border: 1.5px solid #10b981;
+    color: #065f46;
+  }
+  .status.error {
+    display: block;
+    background: #fef2f2;
+    border: 1.5px solid #ef4444;
+    color: #991b1b;
+  }
+
+  /* プリセット一覧 */
+  .preset-list { display: flex; flex-direction: column; gap: 6px; }
+  .preset-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 10px;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #f8fafc;
+  }
+  .preset-info { flex: 1; min-width: 0; }
+  .preset-title {
+    font-size: 13px;
+    font-weight: bold;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .preset-url {
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .preset-set {
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: bold;
+    background: var(--primary);
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .preset-del {
+    padding: 6px 8px;
+    font-size: 12px;
+    background: #fee2e2;
+    color: var(--danger);
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  /* 読み取り結果 */
+  .read-box {
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    font-size: 13px;
+    word-break: break-all;
+  }
+  .read-meta { font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+  .read-rec {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 8px;
+    margin-top: 6px;
+  }
+  .read-rec a { color: var(--primary); font-weight: bold; }
+
+  .hidden { display: none !important; }
+  .small-note { font-size: 11.5px; color: var(--muted); margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>My NFC 読み書きツール</h1>
+    <span id="nfcBadge" class="pill">確認中...</span>
+  </header>
+
+  <div id="envAlert" class="alert"></div>
+
+  <div class="tabs">
+    <button class="tab-btn active" id="tabWrite" onclick="switchTab('write')">✍️ 書き込み・上書き</button>
+    <button class="tab-btn" id="tabRead" onclick="switchTab('read')">🔍 中身を確認</button>
+  </div>
+
+  <!-- 書き込みパネル -->
+  <div id="panelWrite">
+    <div class="card">
+      <h2>
+        <span>書き込むデータ</span>
+        <button class="btn-sub" style="width:auto; padding:4px 10px; font-size:11px;" onclick="clearInput()">入力クリア</button>
+      </h2>
+
+      <div class="mode-row">
+        <label>
+          <input type="radio" name="recType" value="url" checked onchange="updateMeter()">
+          <span>🔗 URL（リンク）</span>
+        </label>
+        <label>
+          <input type="radio" name="recType" value="text" onchange="updateMeter()">
+          <span>📝 テキスト（メモ）</span>
+        </label>
+      </div>
+
+      <textarea id="writeInput" rows="3" placeholder="https://... またはメモを入力" oninput="updateMeter()"></textarea>
+
+      <div class="meter-wrap">
+        <div class="meter-head">
+          <span>NTAG213 容量目安</span>
+          <span id="byteText">0 / 144 バイト</span>
+        </div>
+        <div class="meter-bar">
+          <div id="meterFill" class="meter-fill"></div>
+        </div>
+        <div id="byteWarn" class="small-note" style="color:var(--danger); display:none;">
+          ※ 144バイトを超えています。URLを短縮するか、まとめメモの共有リンク1本にしてください。
+        </div>
+      </div>
+
+      <button id="btnWrite" class="btn btn-primary" onclick="startWrite()">📡 NFCタグへ書き込む（待機開始）</button>
+      <div class="btn-row">
+        <button id="btnCancelWrite" class="btn btn-sub hidden" onclick="cancelNfc()">キャンセル</button>
+        <button class="btn btn-danger-outline" onclick="clearTag()">🧹 タグを初期化（空メモで上書き）</button>
+      </div>
+
+      <div id="writeStatus" class="status"></div>
+      <div class="small-note">
+        ※ 上書き時は必ず<strong>先に上のボタンを押してから</strong>タグをかざしてください（先に近づけると古いURLが開きます）。
+      </div>
+    </div>
+
+    <!-- プリセット：推しぬい -->
+    <div class="card">
+      <h2>🧸 推しぬいリンク集（タップで入力欄へセット）</h2>
+      <div id="oshiPresets" class="preset-list"></div>
+    </div>
+
+    <!-- プリセット：自分用カスタム保存 -->
+    <div class="card">
+      <h2>⭐ マイ登録リンク（このスマホに保存）</h2>
+      <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:10px;">
+        <input type="text" id="customTitle" placeholder="ラベル名（例：八卦炉 Wokwi回路 / パーツ箱A）">
+        <input type="text" id="customUrl" placeholder="URL（https://...）">
+        <button class="btn btn-sub" onclick="addCustomPreset()">＋ リストに追加保存</button>
+      </div>
+      <div id="customPresets" class="preset-list"></div>
+    </div>
+  </div>
+
+  <!-- 読み取りパネル -->
+  <div id="panelRead" class="hidden">
+    <div class="card">
+      <h2>タグの中身を確認（自動起動せず表示）</h2>
+      <button id="btnRead" class="btn btn-primary" onclick="startRead()">🔍 読み取りを開始</button>
+      <div class="btn-row">
+        <button id="btnCancelRead" class="btn btn-sub hidden" onclick="cancelNfc()">読み取り停止</button>
+      </div>
+      <div id="readStatus" class="status"></div>
+
+      <div id="readResult" class="read-box hidden" style="margin-top:12px;">
+        <div class="read-meta" id="readMeta"></div>
+        <div id="readRecords"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const NTAG213_LIMIT = 144;
+  const STORAGE_KEY = 'my_nfc_custom_presets_v1';
+
+  const OSHI_PRESETS = [
+    { title: '基本・全体像｜てづくり推しぬいBOOK 実演', url: 'https://www.youtube.com/watch?v=s8G3RDl3MAk' },
+    { title: 'お顔刺繍｜ぬいのお顔刺しゅう糸〈レッド〉', url: 'https://www.youtube.com/watch?v=xw9O7FOpbx8' },
+    { title: 'わた詰め＆コの字とじ', url: 'https://www.youtube.com/watch?v=sIipXIRJo5Q' },
+    { title: '本体完成｜綿入れ〜返し口閉じ', url: 'https://www.youtube.com/watch?v=3AGioPeXR88' },
+    { title: '着脱式ウィッグ｜市販素体ぬいに髪の毛', url: 'https://www.youtube.com/watch?v=wPzL4eIMJEk' },
+    { title: 'ウィッグ｜Easy! wig-type Oshi-Nui', url: 'https://www.youtube.com/watch?v=SHZ5zGt5wmo' },
+    { title: 'ぬいものアイドル たきゅーと（公式サイト）', url: 'https://tacute.com/' }
+  ];
+
+  let activeController = null;
+
+  // 環境チェック
+  function checkEnv() {
+    const badge = document.getElementById('nfcBadge');
+    const alertBox = document.getElementById('envAlert');
+    const isSecure = window.isSecureContext;
+    const hasNfc = 'NDEFReader' in window;
+
+    if (isSecure && hasNfc) {
+      badge.textContent = 'Web NFC 対応';
+      badge.classList.add('ok');
+    } else {
+      badge.textContent = '非対応環境';
+      badge.classList.add('ng');
+      alertBox.style.display = 'block';
+      if (!isSecure) {
+        alertBox.innerHTML = '<strong>HTTPS環境が必要です：</strong>ファイル直接開き（file://）ではNFCが動作しません。GitHub Pagesなどのhttps://URLからAndroid版Chromeで開いてください。';
+      } else {
+        alertBox.innerHTML = '<strong>Web NFC非対応ブラウザです：</strong>Android版のGoogle Chromeで開いてください（iOSやPCブラウザでは動作しません）。';
+      }
+    }
+  }
+
+  function switchTab(tab) {
+    cancelNfc();
+    document.getElementById('tabWrite').classList.toggle('active', tab === 'write');
+    document.getElementById('tabRead').classList.toggle('active', tab === 'read');
+    document.getElementById('panelWrite').classList.toggle('hidden', tab !== 'write');
+    document.getElementById('panelRead').classList.toggle('hidden', tab !== 'read');
+  }
+
+  function getSelectedType() {
+    return document.querySelector('input[name="recType"]:checked').value;
+  }
+
+  // NDEF実サイズ（NTAG213目安）を計算
+  function estimateNdefBytes(type, rawText) {
+    if (!rawText) return 0;
+    const enc = new TextEncoder();
+    if (type === 'url') {
+      let body = rawText.trim();
+      const prefixes = ['https://www.', 'http://www.', 'https://', 'http://'];
+      for (const p of prefixes) {
+        if (body.startsWith(p)) {
+          body = body.slice(p.length);
+          break;
+        }
+      }
+      // TLV(3) + NDEF Header/Type/IDCode(5) + payload
+      return enc.encode(body).length + 8;
+    } else {
+      // TLV(3) + NDEF Header/Type/Status/Lang'ja'(7) + payload
+      return enc.encode(rawText).length + 10;
+    }
+  }
+
+  function updateMeter() {
+    const val = document.getElementById('writeInput').value;
+    const type = getSelectedType();
+    const bytes = estimateNdefBytes(type, val);
+    const pct = Math.min(100, Math.round((bytes / NTAG213_LIMIT) * 100));
+
+    const fill = document.getElementById('meterFill');
+    const text = document.getElementById('byteText');
+    const warn = document.getElementById('byteWarn');
+    const btn = document.getElementById('btnWrite');
+
+    text.textContent = `${bytes} / ${NTAG213_LIMIT} バイト`;
+    fill.style.width = `${pct}%`;
+    fill.classList.remove('warn', 'over');
+
+    if (bytes > NTAG213_LIMIT) {
+      fill.classList.add('over');
+      warn.style.display = 'block';
+      btn.disabled = true;
+    } else {
+      if (bytes > NTAG213_LIMIT * 0.8) fill.classList.add('warn');
+      warn.style.display = 'none';
+      btn.disabled = false;
+    }
+  }
+
+  function setStatus(id, kind, msg) {
+    const el = document.getElementById(id);
+    el.className = 'status' + (kind ? ' ' + kind : '');
+    el.textContent = msg;
+  }
+
+  function cancelNfc() {
+    if (activeController) {
+      activeController.abort();
+      activeController = null;
+    }
+    document.getElementById('btnCancelWrite').classList.add('hidden');
+    document.getElementById('btnCancelRead').classList.add('hidden');
+    setStatus('writeStatus', '', '');
+    setStatus('readStatus', '', '');
+  }
+
+  async function startWrite(overrideRecord = null) {
+    if (!('NDEFReader' in window)) {
+      setStatus('writeStatus', 'error', 'Android版Chrome（HTTPS）で開いてください。');
+      return;
+    }
+
+    let record = overrideRecord;
+    if (!record) {
+      const type = getSelectedType();
+      const val = document.getElementById('writeInput').value.trim();
+      if (!val) {
+        setStatus('writeStatus', 'error', '書き込むURLまたはテキストを入力してください。');
+        return;
+      }
+      if (type === 'url' && !/^https?:\/\//i.test(val)) {
+        setStatus('writeStatus', 'error', 'URLは https:// または http:// から始めてください。');
+        return;
+      }
+      record = type === 'url'
+        ? { recordType: 'url', data: val }
+        : { recordType: 'text', data: val, lang: 'ja' };
+    }
+
+    cancelNfc();
+    activeController = new AbortController();
+    document.getElementById('btnCancelWrite').classList.remove('hidden');
+    setStatus('writeStatus', 'waiting', '📡 待機中：スマホ背面をNFCシールにピタッと当てて1〜2秒静止してください...');
+
+    try {
+      const ndef = new NDEFReader();
+      await ndef.write(
+        { records: [record] },
+        { overwrite: true, signal: activeController.signal }
+      );
+      activeController = null;
+      document.getElementById('btnCancelWrite').classList.add('hidden');
+      setStatus('writeStatus', 'success', '✅ 書き込みが完了しました！一度離してからテストしてください。');
+    } catch (err) {
+      document.getElementById('btnCancelWrite').classList.add('hidden');
+      if (err.name === 'AbortError') return;
+      setStatus('writeStatus', 'error', `❌ 書き込み失敗：${err.message}（離すのが早すぎるか、金属面・容量超過・ロック済みの可能性があります）`);
+    }
+  }
+
+  function clearTag() {
+    if (!confirm('タグの内容を「未使用」の空テキストで上書きしますか？')) return;
+    startWrite({ recordType: 'text', data: ' ', lang: 'ja' });
+  }
+
+  async function startRead() {
+    if (!('NDEFReader' in window)) {
+      setStatus('readStatus', 'error', 'Android版Chrome（HTTPS）で開いてください。');
+      return;
+    }
+    cancelNfc();
+    activeController = new AbortController();
+    document.getElementById('btnCancelRead').classList.remove('hidden');
+    setStatus('readStatus', 'waiting', '🔍 読み取り待機中：スマホ背面をNFCシールにかざしてください...');
+
+    try {
+      const ndef = new NDEFReader();
+      await ndef.scan({ signal: activeController.signal });
+
+      ndef.onreadingerror = () => {
+        setStatus('readStatus', 'error', '❌ 読み取りエラー：もう一度ゆっくりかざしてください。');
+      };
+
+      ndef.onreading = (event) => {
+        const { message, serialNumber } = event;
+        const box = document.getElementById('readResult');
+        const meta = document.getElementById('readMeta');
+        const list = document.getElementById('readRecords');
+
+        meta.textContent = `タグID (UID): ${serialNumber || '不明'} ／ レコード数: ${message.records.length}`;
+        list.innerHTML = '';
+
+        if (message.records.length === 0) {
+          list.innerHTML = '<div class="read-rec">（データが空のタグです）</div>';
+        } else {
+          for (const rec of message.records) {
+            const div = document.createElement('div');
+            div.className = 'read-rec';
+            const decoder = new TextDecoder(rec.encoding || 'utf-8');
+            const text = rec.data ? decoder.decode(rec.data) : '';
+            const typeLabel = rec.recordType === 'url' ? '🔗 URL' : `📝 ${rec.recordType}`;
+
+            if (rec.recordType === 'url' || /^https?:\/\//i.test(text)) {
+              div.innerHTML = `<div style="font-size:11px;color:#64748b;">${typeLabel}</div><a href="${escapeHtml(text)}" target="_blank" rel="noopener">${escapeHtml(text)}</a>`;
+            } else {
+              div.innerHTML = `<div style="font-size:11px;color:#64748b;">${typeLabel}</div><div>${escapeHtml(text || '(空)')}</div>`;
+            }
+            list.appendChild(div);
+          }
+        }
+        box.classList.remove('hidden');
+        setStatus('readStatus', 'success', '✅ 読み取り完了！（続けて別のタグもかざせます）');
+      };
+    } catch (err) {
+      document.getElementById('btnCancelRead').classList.add('hidden');
+      if (err.name === 'AbortError') return;
+      setStatus('readStatus', 'error', `❌ 開始エラー：${err.message}`);
+    }
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+  }
+
+  function setInputUrl(url) {
+    document.querySelector('input[name="recType"][value="url"]').checked = true;
+    document.getElementById('writeInput').value = url;
+    updateMeter();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function clearInput() {
+    document.getElementById('writeInput').value = '';
+    updateMeter();
+  }
+
+  function renderOshiPresets() {
+    const root = document.getElementById('oshiPresets');
+    root.innerHTML = '';
+    for (const item of OSHI_PRESETS) {
+      const row = document.createElement('div');
+      row.className = 'preset-item';
+      row.innerHTML = `
+        <div class="preset-info">
+          <div class="preset-title">${escapeHtml(item.title)}</div>
+          <div class="preset-url">${escapeHtml(item.url)}</div>
+        </div>
+        <button class="preset-set">セット</button>
+      `;
+      row.querySelector('.preset-set').onclick = () => setInputUrl(item.url);
+      root.appendChild(row);
+    }
+  }
+
+  function loadCustomPresets() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
+    catch { return []; }
+  }
+
+  function saveCustomPresets(items) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+  }
+
+  function addCustomPreset() {
+    const title = document.getElementById('customTitle').value.trim();
+    const url = document.getElementById('customUrl').value.trim();
+    if (!title || !url) return alert('ラベル名とURLの両方を入力してください。');
+    const items = loadCustomPresets();
+    items.unshift({ title, url });
+    saveCustomPresets(items);
+    document.getElementById('customTitle').value = '';
+    document.getElementById('customUrl').value = '';
+    renderCustomPresets();
+  }
+
+  function deleteCustomPreset(idx) {
+    const items = loadCustomPresets();
+    items.splice(idx, 1);
+    saveCustomPresets(items);
+    renderCustomPresets();
+  }
+
+  function renderCustomPresets() {
+    const root = document.getElementById('customPresets');
+    const items = loadCustomPresets();
+    root.innerHTML = '';
+    if (items.length === 0) {
+      root.innerHTML = '<div class="small-note">まだ登録がありません。よく使うメモURLや回路図URLを追加できます。</div>';
+      return;
+    }
+    items.forEach((item, idx) => {
+      const row = document.createElement('div');
+      row.className = 'preset-item';
+      row.innerHTML = `
+        <div class="preset-info">
+          <div class="preset-title">${escapeHtml(item.title)}</div>
+          <div class="preset-url">${escapeHtml(item.url)}</div>
+        </div>
+        <button class="preset-set">セット</button>
+        <button class="preset-del">削除</button>
+      `;
+      row.querySelector('.preset-set').onclick = () => setInputUrl(item.url);
+      row.querySelector('.preset-del').onclick = () => deleteCustomPreset(idx);
+      root.appendChild(row);
+    });
+  }
+
+  checkEnv();
+  renderOshiPresets();
+  renderCustomPresets();
+  updateMeter();
+</script>
+</body>
+</html>
